@@ -26,7 +26,7 @@ jobs:
         run: python --version && python -m pip --version
       - name: Compile runtime and test modules
         working-directory: source
-        run: python -m compileall -q elite_trader_v10 tests_v10_accounting.py tests_v10_risk.py tests_v10_execution.py tests_v10_engine.py tests_v10_market_data.py tests_v10_no_live_orders.py
+        run: python -m compileall -q elite_trader_v10 live_market_paper_session.py tests_v10_accounting.py tests_v10_risk.py tests_v10_execution.py tests_v10_engine.py tests_v10_market_data.py tests_v10_no_live_orders.py
       - name: Run isolated paper-core tests
         working-directory: source
         run: |
