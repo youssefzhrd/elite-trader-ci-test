@@ -290,6 +290,40 @@ class PaperTradingEngineTests(unittest.TestCase):
         self.assertEqual(results[0].reason, "MISSING_EXIT_ORDER_BOOK")
         self.assertEqual(ledger.snapshot({"BTCUSDT": "97.5"})["open_position_count"], 1)
 
+    def test_protective_stop_symbol_scope_does_not_touch_other_positions(self):
+        ledger = self.make_ledger("100")
+        for symbol, position_id in (("BTCUSDT", "btc-position"), ("ETHUSDT", "eth-position")):
+            ledger.record_position_open(
+                event_id=f"open-{position_id}",
+                position_id=position_id,
+                symbol=symbol,
+                side="LONG",
+                qty="1",
+                entry_price="100",
+                entry_fee="0.01",
+                stop_price="98",
+            )
+        engine = PaperTradingEngine(ledger, RiskGovernor(), self.execution)
+        exit_book = self.make_book(
+            symbol="BTCUSDT",
+            bids=[("97.95", "10")],
+            asks=[("98.05", "10")],
+            mark="97.5",
+        )
+        results = engine.process_protective_stops(
+            mark_prices={"BTCUSDT": "97.5"},
+            books_by_symbol={"BTCUSDT": exit_book},
+            market_data_fresh=True,
+            at=self.now,
+            symbols={"BTCUSDT"},
+        )
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].position_id, "btc-position")
+        self.assertTrue(results[0].accepted, results[0].reason)
+        remaining = ledger.snapshot({})["open_positions"]
+        self.assertEqual([p["position_id"] for p in remaining], ["eth-position"])
+        self.assertTrue(ledger.verify_integrity())
+
     def test_partial_market_exit_reduces_position_without_overclosing(self):
         ledger = self.make_ledger("100")
         ledger.record_position_open(
