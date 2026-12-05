@@ -26,6 +26,22 @@ class BinancePublicRest:
     def futures_klines(self, symbol, interval="5m", limit=2):
         return self._get("/fapi/v1/klines", {"symbol": symbol, "interval": interval, "limit": limit})
 
+def close_position_if_fresh(
+    *, market, engine, symbol, position_id, book, mark_prices, event_id, at=None
+):
+    """Close only when both mark and order-book channels are currently fresh."""
+    close_at = at or datetime.now(timezone.utc)
+    if not market.health.can_manage_position(symbol, close_at):
+        return None
+    return engine.close_position(
+        event_id=event_id,
+        position_id=position_id,
+        book=book,
+        mark_prices=mark_prices,
+        at=close_at,
+    )
+
+
 def main():
     symbols = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
     duration = int(os.environ.get("ELITE_LIVE_SESSION_SECONDS", "180"))
@@ -84,16 +100,17 @@ def main():
                     symbol = position["symbol"]
                     if marks[symbol] <= Decimal(position["stop_price"]):
                         book = market.get_order_book(symbol, limit=20)
-                        close_at = datetime.now(timezone.utc)
-                        if not market.health.can_manage_position(symbol, close_at):
+                        closed = close_position_if_fresh(
+                            market=market, engine=engine, symbol=symbol,
+                            position_id=position["position_id"], book=book,
+                            mark_prices=marks,
+                            event_id=f"live-paper-stop-{symbol}-{int(time.time())}",
+                        )
+                        if closed is None:
                             warnings.append(
                                 f"{symbol}: protective close blocked by stale market data"
                             )
                             continue
-                        closed = engine.close_position(
-                            event_id=f"live-paper-stop-{symbol}-{int(time.time())}",
-                            position_id=position["position_id"], book=book,
-                            mark_prices=marks, at=close_at)
                         fills.append({"symbol": symbol, "action": "STOP_CLOSE",
                                       "accepted": closed.accepted, "reason": closed.reason})
                 snap = ledger.snapshot(marks)
@@ -115,16 +132,16 @@ def main():
                 for other in symbols:
                     marks[other] = market.get_mark_price(other)
                 book = market.get_order_book(symbol, limit=20)
-                close_at = datetime.now(timezone.utc)
-                if not market.health.can_manage_position(symbol, close_at):
+                result = close_position_if_fresh(
+                    market=market, engine=engine, symbol=symbol,
+                    position_id=pos["position_id"], book=book, mark_prices=marks,
+                    event_id=f"live-paper-final-close-{symbol}-{attempt}",
+                )
+                if result is None:
                     warnings.append(
                         f"{symbol}: final close attempt {attempt + 1} blocked by stale market data"
                     )
                     continue
-                result = engine.close_position(
-                    event_id=f"live-paper-final-close-{symbol}-{attempt}",
-                    position_id=pos["position_id"], book=book, mark_prices=marks,
-                    at=close_at)
                 if result.fill is not None:
                     fills.append({"symbol": symbol, "action": "FINAL_CLOSE",
                         "status": result.fill.status, "qty": str(result.fill.filled_qty),
