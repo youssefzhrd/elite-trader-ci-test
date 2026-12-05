@@ -311,10 +311,20 @@ class PaperTradingEngine:
         marks = self._marks_with_book(mark_prices, book)
         existing_event = self.ledger.get_event(event_id)
         if existing_event is not None:
-            if (
-                existing_event["event_type"] in ("POSITION_PARTIALLY_CLOSED", "POSITION_CLOSED")
-                and existing_event["payload"].get("position_id") == position_id
-            ):
+            payload = existing_event["payload"]
+            is_close_event = existing_event["event_type"] in (
+                "POSITION_PARTIALLY_CLOSED", "POSITION_CLOSED"
+            )
+            same_position = payload.get("position_id") == position_id
+            same_requested_quantity = (
+                (quantity is None and payload.get("closed") is True
+                 and existing_event["event_type"] == "POSITION_CLOSED")
+                or (
+                    quantity is not None
+                    and _fmt(_decimal(quantity, "close quantity")) == payload.get("qty")
+                )
+            )
+            if is_close_event and same_position and same_requested_quantity:
                 return PaperEngineResult(
                     True, "ALREADY_RECORDED", position_id=position_id,
                     snapshot=self.ledger.snapshot(marks),
