@@ -156,6 +156,35 @@ class BinanceUsdMMarketDataTests(unittest.TestCase):
         self.assertEqual(str(rows[0]["close"]), "100.5")
         self.assertTrue(self.health.is_fresh("klines", "BTCUSDT", self.now))
 
+    def test_inconsistent_ohlcv_candle_is_rejected_and_recorded(self):
+        now_ms = int(self.now.timestamp() * 1000)
+        malformed = [
+            now_ms - 300000,
+            "100", "99", "98", "100.5", "10",
+            now_ms - 1, "1000", 20, "5", "500", "0",
+        ]
+        self.client.futures_klines = lambda symbol, interval, limit: [malformed]
+        with self.assertRaisesRegex(ValueError, "OHLCV fields are inconsistent"):
+            self.adapter.get_klines(
+                "BTCUSDT", interval="5m", limit=1, now=self.now
+            )
+        state = self.health.snapshot("BTCUSDT", self.now)["channels"]["klines"]
+        self.assertEqual(state["consecutive_failures"], 1)
+        self.assertIn("inconsistent", state["last_error"])
+
+    def test_non_monotonic_kline_timestamps_are_rejected(self):
+        now_ms = int(self.now.timestamp() * 1000)
+        valid = [
+            now_ms - 300000, "100", "101", "99", "100.5", "10",
+            now_ms - 1, "1000", 20, "5", "500", "0",
+        ]
+        duplicate = list(valid)
+        self.client.futures_klines = lambda symbol, interval, limit: [valid, duplicate]
+        with self.assertRaisesRegex(ValueError, "strictly increasing"):
+            self.adapter.get_klines(
+                "BTCUSDT", interval="5m", limit=2, now=self.now
+            )
+
     def test_old_closed_candles_are_stale_after_successful_request(self):
         now_ms = int(self.now.timestamp() * 1000)
         stale_row = [
