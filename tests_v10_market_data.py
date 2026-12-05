@@ -155,6 +155,7 @@ class BinanceUsdMMarketDataTests(unittest.TestCase):
         self.assertFalse(state["fresh"])
 
     def test_order_book_combines_visible_depth_with_mark_price(self):
+        self.client.now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
         book = self.adapter.get_order_book("btcusdt", limit=20)
         self.assertEqual(book.symbol, "BTCUSDT")
         self.assertEqual(str(book.mark_price), "100.25")
@@ -164,7 +165,7 @@ class BinanceUsdMMarketDataTests(unittest.TestCase):
         self.assertEqual(
             datetime.fromisoformat(state["last_success"]), book.captured_at
         )
-        self.assertTrue(self.health.can_manage_position("BTCUSDT", self.now))
+        self.assertTrue(self.health.can_manage_position("BTCUSDT", datetime.now(timezone.utc)))
 
     def test_klines_exclude_the_current_unclosed_candle(self):
         rows = self.adapter.get_klines(
