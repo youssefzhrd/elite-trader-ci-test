@@ -227,7 +227,10 @@ class BinanceUsdMMarketData:
             price = _decimal(response["markPrice"], "markPrice")
             if price <= 0:
                 raise ValueError("markPrice must be positive")
-            self.health.record_success("mark_price", symbol)
+            data_timestamp = datetime.fromtimestamp(
+                int(response["time"]) / 1000, tz=timezone.utc
+            )
+            self.health.record_success("mark_price", symbol, data_at=data_timestamp)
             return price
         except Exception as exc:
             self.health.record_failure("mark_price", exc, symbol)
@@ -243,9 +246,14 @@ class BinanceUsdMMarketData:
                 symbol = str(item["symbol"]).upper()
                 price = _decimal(item["markPrice"], "markPrice")
                 if price <= 0:
-                    continue
+                    raise ValueError(f"markPrice must be positive for {symbol}")
+                data_timestamp = datetime.fromtimestamp(
+                    int(item["time"]) / 1000, tz=timezone.utc
+                )
                 result[symbol] = price
-                self.health.record_success("mark_price", symbol)
+                self.health.record_success(
+                    "mark_price", symbol, data_at=data_timestamp
+                )
             if not result:
                 raise RuntimeError("Binance returned no usable mark prices")
             return result
