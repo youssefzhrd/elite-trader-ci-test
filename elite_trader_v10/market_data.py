@@ -296,14 +296,19 @@ class BinanceUsdMMarketData:
             )
             current_ms = int(_utc(now).timestamp() * 1000)
             rows: list[dict[str, Any]] = []
+            previous_open_time = None
             for row in raw:
                 if len(row) < 12:
-                    continue
+                    raise ValueError("kline row is incomplete")
+                open_time = int(row[0])
                 close_time = int(row[6])
-                if closed_only and close_time >= current_ms:
-                    continue
-                rows.append({
-                    "open_time_ms": int(row[0]),
+                if close_time < open_time:
+                    raise ValueError("kline close time precedes open time")
+                if previous_open_time is not None and open_time <= previous_open_time:
+                    raise ValueError("kline open times must be strictly increasing")
+                previous_open_time = open_time
+                candle = {
+                    "open_time_ms": open_time,
                     "open": _decimal(row[1], "kline open"),
                     "high": _decimal(row[2], "kline high"),
                     "low": _decimal(row[3], "kline low"),
@@ -314,7 +319,22 @@ class BinanceUsdMMarketData:
                     "trades": int(row[8]),
                     "taker_buy_base": _decimal(row[9], "taker buy base"),
                     "taker_buy_quote": _decimal(row[10], "taker buy quote"),
-                })
+                }
+                if (
+                    candle["high"] < max(candle["open"], candle["close"], candle["low"])
+                    or candle["low"] > min(candle["open"], candle["close"], candle["high"])
+                    or candle["volume"] < 0
+                    or candle["quote_volume"] < 0
+                    or candle["trades"] < 0
+                    or candle["taker_buy_base"] < 0
+                    or candle["taker_buy_quote"] < 0
+                    or candle["taker_buy_base"] > candle["volume"]
+                    or candle["taker_buy_quote"] > candle["quote_volume"]
+                ):
+                    raise ValueError("kline OHLCV fields are inconsistent")
+                if closed_only and close_time >= current_ms:
+                    continue
+                rows.append(candle)
             if not rows:
                 raise RuntimeError(f"Binance returned no closed klines for {symbol}")
             interval_seconds = _interval_seconds(interval)
