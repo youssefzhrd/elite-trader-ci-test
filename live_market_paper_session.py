@@ -48,9 +48,12 @@ def main():
             marks[symbol] = market.get_mark_price(symbol)
         # These are controlled execution probes, not strategy-generated signals.
         for symbol in symbols:
-            now = datetime.now(timezone.utc)
             book = market.get_order_book(symbol, limit=20)
-            market.get_klines(symbol, interval="5m", limit=2, closed_only=True, now=now)
+            market.get_klines(symbol, interval="5m", limit=2, closed_only=True)
+            # Evaluate freshness against a timestamp captured AFTER all fetches.
+            # A pre-request timestamp makes freshly fetched data appear to be
+            # from the future and correctly fails the non-negative-age guard.
+            now = datetime.now(timezone.utc)
             if not market.health.can_open_new_entries(symbol, now):
                 warnings.append(f"{symbol}: freshness gate denied entry")
                 continue
