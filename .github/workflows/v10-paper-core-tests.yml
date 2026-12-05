@@ -1,0 +1,30 @@
+name: Elite Trader v10 isolated paper-core tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Report runner
+        run: python --version && python -m pip --version
+      - name: Run isolated paper-core tests
+        run: |
+          python -m unittest -v \
+            tests_v10_accounting \
+            tests_v10_risk \
+            tests_v10_execution \
+            tests_v10_engine \
+            tests_v10_market_data \
+            tests_v10_no_live_orders
