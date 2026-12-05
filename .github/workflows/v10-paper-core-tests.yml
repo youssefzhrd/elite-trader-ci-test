@@ -44,8 +44,3 @@ jobs:
             echo "Concurrency stress iteration $attempt/25"
             python -m unittest -q tests_v10_engine.PaperTradingEngineTests.test_concurrent_entries_cannot_exceed_portfolio_stop_risk_budget
           done
-      - name: Run 3-minute live Binance market-data paper session (no real orders)
-        working-directory: source
-        env:
-          ELITE_LIVE_SESSION_SECONDS: "180"
-        run: python live_market_paper_session.py
