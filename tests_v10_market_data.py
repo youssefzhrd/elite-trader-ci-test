@@ -14,10 +14,10 @@ class FakeBinanceClient:
         if self.fail_mark:
             raise RuntimeError("simulated mark-price outage")
         if symbol:
-            return {"symbol": symbol, "markPrice": "100.25"}
+            return {"symbol": symbol, "markPrice": "100.25", "time": self.now_ms}
         return [
-            {"symbol": "BTCUSDT", "markPrice": "100.25"},
-            {"symbol": "ETHUSDT", "markPrice": "50.5"},
+            {"symbol": "BTCUSDT", "markPrice": "100.25", "time": self.now_ms},
+            {"symbol": "ETHUSDT", "markPrice": "50.5", "time": self.now_ms},
         ]
 
     def futures_order_book(self, symbol, limit):
@@ -135,6 +135,24 @@ class BinanceUsdMMarketDataTests(unittest.TestCase):
         self.assertEqual(str(bulk["BTCUSDT"]), "100.25")
         self.assertEqual(str(bulk["ETHUSDT"]), "50.5")
         self.assertTrue(self.health.is_fresh("mark_price", "BTCUSDT"))
+
+    def test_mark_price_freshness_uses_exchange_data_timestamp(self):
+        old_ms = int((self.now - timedelta(seconds=30)).timestamp() * 1000)
+        self.client.futures_mark_price = lambda symbol=None: {
+            "symbol": symbol, "markPrice": "100.25", "time": old_ms
+        }
+        self.adapter.get_mark_price("BTCUSDT")
+        self.assertFalse(self.health.is_fresh("mark_price", "BTCUSDT", self.now))
+
+    def test_mark_price_requires_exchange_timestamp(self):
+        self.client.futures_mark_price = lambda symbol=None: {
+            "symbol": symbol, "markPrice": "100.25"
+        }
+        with self.assertRaises(KeyError):
+            self.adapter.get_mark_price("BTCUSDT")
+        state = self.health.snapshot("BTCUSDT", self.now)["channels"]["mark_price"]
+        self.assertEqual(state["consecutive_failures"], 1)
+        self.assertFalse(state["fresh"])
 
     def test_order_book_combines_visible_depth_with_mark_price(self):
         book = self.adapter.get_order_book("btcusdt", limit=20)
