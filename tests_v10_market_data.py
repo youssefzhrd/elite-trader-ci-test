@@ -100,6 +100,16 @@ class MarketDataHealthTests(unittest.TestCase):
         self.assertEqual(state["consecutive_failures"], 0)
         self.assertIsNone(state["last_error"])
 
+    def test_exact_symbol_failure_is_not_masked_by_fresh_bulk_state(self):
+        health = MarketDataHealth()
+        health.record_success("mark_price", at=self.now)
+        health.record_failure("mark_price", "symbol-specific timeout", "BTCUSDT")
+        self.assertFalse(health.is_fresh("mark_price", "BTCUSDT", self.now))
+        self.assertTrue(health.is_fresh("mark_price", "ETHUSDT", self.now))
+        state = health.snapshot("BTCUSDT", self.now)["channels"]["mark_price"]
+        self.assertEqual(state["last_error"], "symbol-specific timeout")
+        self.assertEqual(state["consecutive_failures"], 1)
+
     def test_bulk_health_success_falls_back_when_symbol_state_is_absent(self):
         health = MarketDataHealth()
         health.record_success("mark_price", at=self.now)
