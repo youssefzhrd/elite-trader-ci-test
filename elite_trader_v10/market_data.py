@@ -126,8 +126,12 @@ class MarketDataHealth:
     ) -> bool:
         key = self._key(channel, symbol)
         with self._lock:
+            # An exact-symbol state takes precedence even when its first
+            # request failed and therefore has no last_success timestamp.
+            # Falling back in that case could let a fresh bulk record mask a
+            # symbol-specific outage and incorrectly authorize trading.
             state = self._states.get(key)
-            if not state or state.get("last_success") is None:
+            if state is None:
                 state = self._states.get((channel, "*"))
             last = (state.get("last_data_at") or state.get("last_success")) if state else None
             freshness_limit = (
