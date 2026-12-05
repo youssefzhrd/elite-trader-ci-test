@@ -427,11 +427,15 @@ class PaperTradingEngine:
         books_by_symbol: Mapping[str, OrderBookSnapshot],
         market_data_fresh: bool,
         at=None,
+        symbols: Optional[set[str]] = None,
     ) -> list[PaperEngineResult]:
         if not isinstance(market_data_fresh, bool):
             raise ValueError("market_data_fresh must be a boolean")
         if not market_data_fresh:
             return [PaperEngineResult(False, "MARKET_DATA_STALE")]
+        selected_symbols = (
+            {str(symbol).upper() for symbol in symbols} if symbols is not None else None
+        )
         marks = self._marks_with_book(mark_prices)
         books = {str(symbol).upper(): book for symbol, book in books_by_symbol.items()}
         self.mark_to_market(marks, market_data_fresh=True, at=at)
@@ -439,6 +443,8 @@ class PaperTradingEngine:
         results: list[PaperEngineResult] = []
         for position in snapshot["open_positions"]:
             symbol = position["symbol"]
+            if selected_symbols is not None and symbol not in selected_symbols:
+                continue
             stop_raw = position.get("stop_price")
             mark_raw = marks.get(symbol)
             if stop_raw is None:
