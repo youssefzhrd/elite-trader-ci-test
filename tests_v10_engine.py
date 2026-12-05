@@ -358,6 +358,41 @@ class PaperTradingEngineTests(unittest.TestCase):
         self.assertEqual(ledger.snapshot({})["open_position_count"], 0)
         self.assertTrue(ledger.verify_integrity())
 
+    def test_close_event_id_reuse_with_different_quantity_is_rejected(self):
+        ledger = self.make_ledger("100")
+        ledger.record_position_open(
+            event_id="existing-open",
+            position_id="position-1",
+            symbol="BTCUSDT",
+            side="LONG",
+            qty="2",
+            entry_price="100",
+            entry_fee="0.1",
+            stop_price="98",
+        )
+        engine = PaperTradingEngine(ledger, RiskGovernor(), self.execution)
+        book = self.make_book()
+        first = engine.close_position(
+            event_id="close-quantity-key",
+            position_id="position-1",
+            book=book,
+            quantity="0.5",
+            at=self.now,
+        )
+        self.assertTrue(first.accepted, first.reason)
+        retry = engine.close_position(
+            event_id="close-quantity-key",
+            position_id="position-1",
+            book=book,
+            quantity="1",
+            at=self.now,
+        )
+        self.assertFalse(retry.accepted)
+        self.assertEqual(retry.reason, "EVENT_ID_CONFLICT")
+        snapshot = ledger.snapshot({"BTCUSDT": "100"})
+        self.assertEqual(snapshot["open_positions"][0]["remaining_qty"], "1.5")
+        self.assertTrue(ledger.verify_integrity())
+
     def test_exit_book_must_match_position_symbol(self):
         ledger = self.make_ledger("100")
         ledger.record_position_open(
