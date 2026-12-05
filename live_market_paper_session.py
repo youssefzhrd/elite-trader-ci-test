@@ -84,10 +84,16 @@ def main():
                     symbol = position["symbol"]
                     if marks[symbol] <= Decimal(position["stop_price"]):
                         book = market.get_order_book(symbol, limit=20)
+                        close_at = datetime.now(timezone.utc)
+                        if not market.health.can_manage_position(symbol, close_at):
+                            warnings.append(
+                                f"{symbol}: protective close blocked by stale market data"
+                            )
+                            continue
                         closed = engine.close_position(
                             event_id=f"live-paper-stop-{symbol}-{int(time.time())}",
                             position_id=position["position_id"], book=book,
-                            mark_prices=marks, at=datetime.now(timezone.utc))
+                            mark_prices=marks, at=close_at)
                         fills.append({"symbol": symbol, "action": "STOP_CLOSE",
                                       "accepted": closed.accepted, "reason": closed.reason})
                 snap = ledger.snapshot(marks)
@@ -109,10 +115,16 @@ def main():
                 for other in symbols:
                     marks[other] = market.get_mark_price(other)
                 book = market.get_order_book(symbol, limit=20)
+                close_at = datetime.now(timezone.utc)
+                if not market.health.can_manage_position(symbol, close_at):
+                    warnings.append(
+                        f"{symbol}: final close attempt {attempt + 1} blocked by stale market data"
+                    )
+                    continue
                 result = engine.close_position(
                     event_id=f"live-paper-final-close-{symbol}-{attempt}",
                     position_id=pos["position_id"], book=book, mark_prices=marks,
-                    at=datetime.now(timezone.utc))
+                    at=close_at)
                 if result.fill is not None:
                     fills.append({"symbol": symbol, "action": "FINAL_CLOSE",
                         "status": result.fill.status, "qty": str(result.fill.filled_qty),
