@@ -13,15 +13,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: refs/heads/main
+      - name: Download source archive (avoid Git SHA-1/SHA-256 protocol mismatch)
+        run: |
+          mkdir source
+          curl --fail --location --retry 3 \
+            https://api.github.com/repos/youssefzhrd/elite-trader-ci-test/tarball/refs/heads/main \
+            | tar -xz --strip-components=1 -C source
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Report runner
         run: python --version && python -m pip --version
       - name: Run isolated paper-core tests
+        working-directory: source
         run: |
           python -m unittest -v \
             tests_v10_accounting \
