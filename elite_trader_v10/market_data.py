@@ -179,7 +179,7 @@ class MarketDataHealth:
             for channel in self.DEFAULT_MAX_AGE_SECONDS:
                 exact = self._states.get((channel, str(symbol).upper()))
                 fallback = self._states.get((channel, "*"))
-                selected = exact if exact and exact.get("last_success") is not None else fallback
+                selected = exact if exact is not None else fallback
                 states[channel] = dict(selected or {})
         for channel, state in states.items():
             last = state.get("last_success")
