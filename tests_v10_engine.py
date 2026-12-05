@@ -243,7 +243,7 @@ class PaperTradingEngineTests(unittest.TestCase):
         self.assertTrue(result.accepted, result.reason)
         self.assertEqual(result.fill.status, "PARTIAL")
         position = ledger.snapshot({"BTCUSDT": "100"})["open_positions"][0]
-        self.assertEqual(position["remaining_qty"], "1")
+        self.assertEqual(Decimal(position["remaining_qty"]), Decimal("1"))
         self.assertTrue(ledger.verify_integrity())
 
     def test_close_retry_is_idempotent_after_position_is_closed(self):
