@@ -24,6 +24,9 @@ jobs:
           python-version: "3.12"
       - name: Report runner
         run: python --version && python -m pip --version
+      - name: Compile runtime and test modules
+        working-directory: source
+        run: python -m compileall -q elite_trader_v10 tests_v10_accounting.py tests_v10_risk.py tests_v10_execution.py tests_v10_engine.py tests_v10_market_data.py tests_v10_no_live_orders.py
       - name: Run isolated paper-core tests
         working-directory: source
         run: |
@@ -34,3 +37,10 @@ jobs:
             tests_v10_engine \
             tests_v10_market_data \
             tests_v10_no_live_orders
+      - name: Repeat concurrent-entry stress test 25 times
+        working-directory: source
+        run: |
+          for attempt in $(seq 1 25); do
+            echo "Concurrency stress iteration $attempt/25"
+            python -m unittest -q tests_v10_engine.PaperTradingEngineTests.test_concurrent_entries_cannot_exceed_portfolio_stop_risk_budget
+          done
